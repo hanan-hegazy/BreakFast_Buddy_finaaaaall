@@ -1,0 +1,154 @@
+rules_version = '2';
+
+// Breakfast Buddy security rules.
+//
+// Everything the app can do is allowed here explicitly; anything not written
+// down is denied. Admins are the accounts whose users/{uid}.role is 'admin',
+// and that field is only ever set from the console or by another admin.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // ---- Customers -------------------------------------------------------
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      // A new account creates its own profile, and it can only be a customer.
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && request.resource.data.role == 'customer';
+      // After that a customer edits their own details but never their role.
+      allow update: if isAdmin()
+        || (isOwner(userId) && !changedKeys().hasAny(['role', 'uid']));
+      allow delete: if isAdmin();
+
+      match /cart/{productId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+
+      match /favorites/{productId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+
+      match /planner/{entryId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+
+      match /preferences/{document} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+
+      match /fcmTokens/{tokenId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+
+      // Only the admin side writes order updates; the customer reads them
+      // and can mark them read.
+      match /notifications/{notificationId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if isAdmin();
+        allow update: if isAdmin()
+          || (isOwner(userId) && changedKeys().hasOnly(['isRead']));
+        allow delete: if isAdmin();
+      }
+    }
+
+    // ---- Catalog ---------------------------------------------------------
+    match /categories/{categoryId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /products/{productId} {
+      allow read: if signedIn();
+      allow create, delete: if isAdmin();
+      // A customer's rating write also moves the running average, and only
+      // those three fields are theirs to touch.
+      allow update: if isAdmin()
+        || (signedIn()
+            && changedKeys().hasOnly(['ratingSum', 'ratingCount', 'ratingAvg']));
+    }
+
+    // ---- Orders ----------------------------------------------------------
+    match /orders/{orderId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.userId == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.paymentStatus == 'pending';
+      // Status changes are the shop's job, never the customer's.
+      allow update, delete: if isAdmin();
+    }
+
+    // ---- Recommendation data ---------------------------------------------
+    // One document rebuilt by the admin: stats/item_pairs.
+    match /stats/{document} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Impressions, clicks and add to cart. Write once, read by the shop.
+    match /rec_events/{eventId} {
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.event in ['impression', 'click', 'add_to_cart']
+        && request.resource.data.surface is string
+        && request.resource.data.bucket is string;
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    // One document per customer and product: userId_productId.
+    match /ratings/{ratingId} {
+      // resource is null when the customer's own rating does not exist yet.
+      // The rating transaction reads that document before writing it, so the
+      // read has to be allowed for the owner either way.
+      allow read: if signedIn()
+        && (resource == null || resource.data.userId == request.auth.uid)
+        || isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.productId is string
+        && ratingId == request.auth.uid + '_' + request.resource.data.productId
+        && request.resource.data.stars is int
+        && request.resource.data.stars >= 1
+        && request.resource.data.stars <= 5;
+      allow update: if signedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.productId is string
+        && ratingId == request.auth.uid + '_' + request.resource.data.productId
+        && request.resource.data.stars is int
+        && request.resource.data.stars >= 1
+        && request.resource.data.stars <= 5;
+      allow delete: if isAdmin();
+    }
+
+    // ---- Admin analytics -------------------------------------------------
+    match /analytics/{document} {
+      allow read, write: if isAdmin();
+    }
+
+    // Anything not matched above is denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
