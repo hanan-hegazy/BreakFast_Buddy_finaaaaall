@@ -52,10 +52,41 @@ void main() {
 
       final suggestions = stats.suggestionsFor(<String>['coffee']);
 
+      // Tea is also bought with coffee twice, but tea is in half of all
+      // orders anyway (lift 0.8), so it is not a real partner and is dropped.
       expect(
         suggestions.map((stat) => stat.id).toList(),
-        <String>['croissant', 'tea'],
+        <String>['croissant'],
       );
+    });
+
+    test('a product that is in almost every order is not a partner', () {
+      // Coffee is in 9 of 10 orders, so "foul goes with coffee" is only
+      // popularity: lift 0.83, below 1.
+      final stats = ItemPairStats.buildFromTransactions(<Set<String>>[
+        {'foul', 'coffee'},
+        {'foul', 'coffee'},
+        {'foul', 'coffee'},
+        {'croissant', 'coffee'},
+        {'croissant', 'coffee'},
+        {'croissant', 'coffee'},
+        {'pancakes', 'coffee'},
+        {'pancakes', 'coffee'},
+        {'pancakes', 'coffee'},
+        {'foul', 'tea'},
+        {'foul', 'tea'},
+      ]);
+
+      final ids = stats.forItem('foul').map((stat) => stat.id).toList();
+
+      expect(ids, isNot(contains('coffee')));
+      expect(ids, contains('tea'));
+
+      for (final partners in stats.byItem.values) {
+        for (final partner in partners) {
+          expect(partner.lift, greaterThan(1.0));
+        }
+      }
     });
 
     test('a cart with two products merges both their partners', () {

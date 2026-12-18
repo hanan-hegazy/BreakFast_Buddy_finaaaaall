@@ -1,21 +1,3 @@
-/// Pure Dart implementation of the Apriori association-rule algorithm.
-///
-/// It takes a list of transactions (each transaction is the set of product
-/// names in one order) and finds rules of the shape:
-///
-///   {croissant} -> {coffee}
-///
-/// meaning "customers who ordered a croissant usually also order coffee".
-///
-/// For every rule it computes:
-/// - support: how often the items appear together out of all orders.
-/// - confidence: out of the orders that contain the antecedent, how many
-///   also contain the consequent.
-/// - lift: how much more likely the consequent is with the antecedent
-///   compared to random. A lift above 1 means the pair is really linked.
-///
-/// This file has no Flutter or Firebase imports so it can be unit tested
-/// and reused anywhere.
 library;
 
 class AssociationRule {

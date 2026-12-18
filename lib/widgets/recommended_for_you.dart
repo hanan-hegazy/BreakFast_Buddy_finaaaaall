@@ -39,17 +39,20 @@ class _RecommendedForYouState extends State<RecommendedForYou> {
   Future<_Result> _load(Set<String> cart) async {
     final db = FirebaseFirestore.instance;
     final uid = FirebaseAuth.instance.currentUser?.uid;
+
     final stats = await db.collection('stats').doc('association_rules').get();
     final data = stats.data() ?? const <String, dynamic>{};
+
     final orders = uid == null
         ? null
         : await db.collection('orders').where('userId', isEqualTo: uid).get();
+
     final catalog = await db.collection('products').get();
 
     final products = {
-      for (final d in catalog.docs)
-        d.id: ProductModel.fromMap(d.id, d.data()),
+      for (final d in catalog.docs) d.id: ProductModel.fromMap(d.id, d.data()),
     };
+
     final picks = pickRecommendations(
       rules: [
         for (final r in (data['rules'] as List? ?? const []))
@@ -74,23 +77,30 @@ class _RecommendedForYouState extends State<RecommendedForYou> {
           if (p.isAvailable) p.id,
       },
     );
+
     return (
-      products: [for (final id in picks.ids) products[id]!],
+      products: [
+        for (final id in picks.ids)
+          if (products[id] != null) products[id]!,
+      ],
       fromRules: picks.fromRules,
     );
   }
 
-  void _log(String event, String id) => unawaited(_events.logClick(
-        surface: 'home_recommended',
-        itemId: id,
-        bucket: RecEventService.bucketNone,
-        event: event,
-      ));
+  void _log(String event, String id) => unawaited(
+    _events.logClick(
+      surface: 'home_recommended',
+      itemId: id,
+      bucket: RecEventService.bucketNone,
+      event: event,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
-    // watch: reload when the set of products in the cart changes.
+    // Reload when the set of products in the cart changes.
     final cart = context.watch<CartProvider>().items.keys.toSet();
+
     if (_cartIds == null || !setEquals(cart, _cartIds)) {
       _cartIds = cart;
       _future = _load(cart);
@@ -105,8 +115,10 @@ class _RecommendedForYouState extends State<RecommendedForYou> {
             child: Center(child: CircularProgressIndicator()),
           );
         }
+
         if (snapshot.hasError) {
           debugPrint('Recommendations failed: ${snapshot.error}');
+
           return Center(
             child: TextButton(
               onPressed: () => setState(() => _future = _load(cart)),
@@ -114,7 +126,9 @@ class _RecommendedForYouState extends State<RecommendedForYou> {
             ),
           );
         }
+
         final result = snapshot.data!;
+
         if (result.products.isEmpty) {
           return const Padding(
             padding: EdgeInsets.all(20),
@@ -122,11 +136,13 @@ class _RecommendedForYouState extends State<RecommendedForYou> {
           );
         }
 
-        unawaited(_events.logImpression(
-          surface: 'home_recommended',
-          itemIds: [for (final p in result.products) p.id],
-          bucket: RecEventService.bucketNone,
-        ));
+        unawaited(
+          _events.logImpression(
+            surface: 'home_recommended',
+            itemIds: [for (final p in result.products) p.id],
+            bucket: RecEventService.bucketNone,
+          ),
+        );
 
         return RecommendationRailView(
           title: result.fromRules ? 'Recommended for You' : 'Popular Right Now',

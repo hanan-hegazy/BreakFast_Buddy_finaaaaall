@@ -51,6 +51,12 @@ class ItemPairStats {
   /// How many partners are kept per product.
   static const int maxPerItem = 8;
 
+  /// A partner is kept only when it is bought with the product more often
+  /// than it is bought at all (lift above 1). Without this, a product that
+  /// sits in almost every order would be suggested next to everything, which
+  /// is popularity and not a real association.
+  static const double minLift = 1.0;
+
   /// productId -> its partners, strongest first.
   final Map<String, List<ItemPairStat>> byItem;
 
@@ -124,6 +130,9 @@ class ItemPairStats {
       final confidence = together / fromCount;
       final toSupport = orderCount == 0 ? 0.0 : toCount / orderCount;
       final lift = toSupport > 0 ? confidence / toSupport : 0.0;
+
+      // Same rule as the Apriori rules the home rail uses: lift must be > 1.
+      if (lift <= minLift + 1e-9) return;
 
       byItem.putIfAbsent(from, () => <ItemPairStat>[]).add(
         ItemPairStat(

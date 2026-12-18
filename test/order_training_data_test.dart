@@ -128,6 +128,50 @@ void main() {
       expect(data.itemCounts.containsKey('prod_feteer'), isFalse);
     });
 
+    test('learns only from successful orders', () {
+      Map<String, dynamic> order(
+        List<String> ids, {
+        String status = 'delivered',
+        String paymentStatus = 'paid',
+        String paymentMethod = 'Cash on Delivery',
+      }) {
+        return <String, dynamic>{
+          ...makeOrder(userId: 'cust_1', status: status, productIds: ids),
+          'paymentStatus': paymentStatus,
+          'paymentMethod': paymentMethod,
+        };
+      }
+
+      final data = OrderTrainingData.fromOrderMaps(<Map<String, dynamic>>[
+        order(<String>['prod_a', 'prod_b']),
+        // Still pending: not a purchase yet.
+        order(<String>['prod_pending'], status: 'pending', paymentStatus: 'pending'),
+        // Card payment failed.
+        order(
+          <String>['prod_failed'],
+          status: 'pending',
+          paymentStatus: 'failed',
+          paymentMethod: 'Card',
+        ),
+        // Refunded.
+        order(<String>['prod_refunded'], paymentStatus: 'refunded'),
+        // Card order that is paid counts.
+        order(
+          <String>['prod_card'],
+          status: 'preparing',
+          paymentStatus: 'paid',
+          paymentMethod: 'Card',
+        ),
+      ]);
+
+      expect(data.orderCount, 2);
+      expect(data.itemCounts.containsKey('prod_a'), isTrue);
+      expect(data.itemCounts.containsKey('prod_card'), isTrue);
+      expect(data.itemCounts.containsKey('prod_pending'), isFalse);
+      expect(data.itemCounts.containsKey('prod_failed'), isFalse);
+      expect(data.itemCounts.containsKey('prod_refunded'), isFalse);
+    });
+
     test(
       'falls back to non-cancelled demo orders when no real orders exist',
       () {

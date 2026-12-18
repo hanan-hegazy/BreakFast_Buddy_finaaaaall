@@ -57,6 +57,8 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
         _isLoading = false;
       });
     } catch (error) {
+      debugPrint('PROFILE ERROR: $error');
+
       if (!mounted) return;
 
       setState(() {
@@ -135,14 +137,16 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
           behavior: SnackBarBehavior.floating,
         ),
       );
-    } catch (error) {
+    } catch (error, stackTrace) {
+      debugPrint('SEED MENU ERROR: $error');
+      debugPrintStack(stackTrace: stackTrace);
+
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Could not add the sample menu. Check Firestore rules.',
-          ),
+        SnackBar(
+          content: Text('Could not add sample menu: $error'),
+          duration: const Duration(seconds: 8),
         ),
       );
     } finally {
@@ -154,8 +158,7 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
     }
   }
 
-  // Rebuilds the one document the "goes well with" rows read, so clients
-  // never have to read the orders collection themselves.
+  // Rebuilds recommendation statistics from orders.
   Future<void> _rebuildRecommendationStats() async {
     if (_isRebuildingStats) return;
 
@@ -164,16 +167,23 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
     });
 
     try {
+      debugPrint('REBUILD: Started');
+
       final statsService = RecommendationStatsService.instance;
+
+      debugPrint('REBUILD: Calling statsService.rebuild()');
+
       final stats = await statsService.rebuild();
 
-      // The rating averages are a second, independent number: a failure
-      // there must not hide the pairs that were just written.
+      debugPrint('REBUILD: Stats rebuilt successfully');
+
       var rated = 0;
 
       try {
         rated = await RatingService().rebuildProductRatings();
-      } catch (_) {
+      } catch (error, stackTrace) {
+        debugPrint('RATING ERROR: $error');
+        debugPrintStack(stackTrace: stackTrace);
         rated = -1;
       }
 
@@ -182,9 +192,11 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
       final pairs = stats.isEmpty
           ? 'no pairs yet (the orders do not overlap enough)'
           : '${stats.byItem.length} products have pairs';
+
       final ratings = rated < 0
           ? 'the ratings could not be read'
           : '$rated products re-rated';
+
       final sourceLabel = statsService.lastRebuildUsedDemoOrders
           ? 'demo orders'
           : 'orders';
@@ -197,27 +209,29 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
           behavior: SnackBarBehavior.floating,
         ),
       );
-    } catch (_) {
+    } catch (error, stackTrace) {
+      debugPrint('REBUILD ERROR: $error');
+      debugPrint('REBUILD STACK TRACE: $stackTrace');
+
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Could not write the stats document. Check the Firestore rules.',
-          ),
+        SnackBar(
+          content: Text('Rebuild failed: $error'),
+          duration: const Duration(seconds: 10),
           behavior: SnackBarBehavior.floating,
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isRebuildingStats = false;
+        });
+      }
     }
-
-    if (!mounted) return;
-
-    setState(() {
-      _isRebuildingStats = false;
-    });
   }
 
-  // Adds a few demo orders so the smart combos have data to learn from.
+  // Adds demo orders for Smart Meal Combos.
   Future<void> _seedDemoOrders() async {
     if (_isSeedingOrders) return;
 
@@ -286,14 +300,16 @@ class _AdminProfileScreenState extends State<AdminProfileScreen> {
           behavior: SnackBarBehavior.floating,
         ),
       );
-    } catch (error) {
+    } catch (error, stackTrace) {
+      debugPrint('SEED ORDERS ERROR: $error');
+      debugPrintStack(stackTrace: stackTrace);
+
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Could not add the demo orders. Check Firestore rules.',
-          ),
+        SnackBar(
+          content: Text('Could not add demo orders: $error'),
+          duration: const Duration(seconds: 8),
         ),
       );
     } finally {

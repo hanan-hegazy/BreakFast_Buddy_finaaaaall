@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
+import 'package:breakfast_buddy/core/services/recommendation_stats_service.dart';
 
 import 'package:breakfast_buddy/models/order_model.dart';
 import 'package:breakfast_buddy/providers/cart_provider.dart';
@@ -192,6 +196,18 @@ class OrderService {
           'isRead': false,
           'createdAt': FieldValue.serverTimestamp(),
         });
+
+    // A delivered or cancelled order changes what the recommender may learn
+    // from, so refresh the recommendation data. Best effort: a failure here
+    // must never break the status update itself.
+    if (newStatus == 'delivered' || newStatus == 'cancelled') {
+      unawaited(
+        RecommendationStatsService.instance.rebuild().then(
+          (_) {},
+          onError: (Object _) {},
+        ),
+      );
+    }
   }
 
   // Admin: confirm cash collection for Cash on Delivery

@@ -20,7 +20,6 @@ android {
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
-        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -51,8 +50,4 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
-<<<<<<< HEAD
 }
-=======
-}
->>>>>>> 0b0a429 (Initial project upload)

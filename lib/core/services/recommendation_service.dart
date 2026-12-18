@@ -8,7 +8,8 @@ import 'package:breakfast_buddy/models/product_model.dart';
 // the Apriori algorithm.
 //
 // The idea in short:
-// 1. Read the recent orders (cancelled and demo orders are skipped).
+// 1. Read the recent orders (only successful ones; demo orders are used
+//    only when there are no real orders).
 // 2. Turn every order into a set of product ids.
 // 3. Run Apriori on those sets to find rules like
 //    "customers who order X usually also order Y".
@@ -50,9 +51,11 @@ class RecommendationService {
   static const double _minSupport = 0.05;
   static const double _minConfidence = 0.2;
 
+  // A combo needs the pair to be seen in at least two orders.
   static const Apriori _apriori = Apriori(
     minSupport: _minSupport,
     minConfidence: _minConfidence,
+    minCount: 2,
   );
 
   Future<OrderTrainingData> _training() => _trainingLoader.load();
@@ -84,23 +87,48 @@ class RecommendationService {
     final training = await _training();
     final rules = _apriori.run(training.transactions);
 
-    return <ComboSuggestion>[
-      for (final rule in rules)
-        if (rule.antecedent.isNotEmpty && rule.consequent.isNotEmpty)
-          ComboSuggestion(
-            firstProductId: rule.antecedent.first,
-            secondProductId: rule.consequent.first,
-            firstName:
-                training.productNames[rule.antecedent.first] ??
-                rule.antecedent.first,
-            secondName:
-                training.productNames[rule.consequent.first] ??
-                rule.consequent.first,
-            support: rule.support,
-            confidence: rule.confidence,
-            lift: rule.lift,
-          ),
-    ];
+    return combosFromRules(rules, training.productNames);
+  }
+
+  /// Turns Apriori rules into two-item combos.
+  ///
+  /// Only rules with exactly one product on each side are used: a rule such
+  /// as {A, B} -> C is about three products, so showing it as "A + C" would
+  /// claim a confidence it does not have. Rules whose lift is not above 1 are
+  /// dropped (the pair is not really linked), and when both A -> B and B -> A
+  /// exist only the stronger direction is kept, so a pair is listed once.
+  /// The rules arrive strongest first and that order is kept.
+  static List<ComboSuggestion> combosFromRules(
+    List<AssociationRule> rules,
+    Map<String, String> productNames,
+  ) {
+    final seenPairs = <String>{};
+    final combos = <ComboSuggestion>[];
+
+    for (final rule in rules) {
+      if (rule.antecedent.length != 1 || rule.consequent.length != 1) continue;
+      if (rule.lift <= 1) continue;
+
+      final first = rule.antecedent.first;
+      final second = rule.consequent.first;
+      final pairKey = (<String>[first, second]..sort()).join('\u0001');
+
+      if (!seenPairs.add(pairKey)) continue;
+
+      combos.add(
+        ComboSuggestion(
+          firstProductId: first,
+          secondProductId: second,
+          firstName: productNames[first] ?? first,
+          secondName: productNames[second] ?? second,
+          support: rule.support,
+          confidence: rule.confidence,
+          lift: rule.lift,
+        ),
+      );
+    }
+
+    return combos;
   }
 
   Set<String> _namesOf(Set<String> ids, Map<String, String> productNames) {

@@ -95,10 +95,14 @@ arm is recorded on every event so the two can be compared later. Turning
 
 ### 3.3 "Goes well with this" pairs
 
-The admin rebuild mines pairs from the newest 500 orders (cancelled orders and
-the `demo_customer` demo orders are skipped) with a minimum count of two, and
-writes one document, `stats/item_pairs`, holding every product's usual partners
-with count, confidence and lift. `GoesWellWith` reads that one document and
+The admin rebuild mines pairs from the newest 500 **successful** orders
+(cancelled, pending, failed or refunded orders are skipped, and so are the
+`demo_customer` demo orders whenever real orders exist) with a minimum count of
+two. A partner is kept only when its **lift is above 1**, so a product that is
+in almost every order is not suggested next to everything. The rebuild also
+runs automatically (best effort) when an admin marks an order delivered or
+cancelled. It writes one document, `stats/item_pairs`, holding every product's
+usual partners with count, confidence and lift. `GoesWellWith` reads that one document and
 shows the row on the product page and in the cart. No customer device ever
 reads the `orders` collection to build it, and the row simply stays hidden when
 the document is missing or empty.

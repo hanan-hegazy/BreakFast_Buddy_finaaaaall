@@ -1,5 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'package:breakfast_buddy/core/services/recommendation_engine.dart'
+    show isSuccessfulOrder;
+
 /// The orders the recommender learns from.
 class OrderTrainingData {
   static const String demoCustomerId = 'demo_customer';
@@ -86,7 +89,11 @@ class OrderTrainingData {
         continue;
       }
 
-      if ((data['status'] ?? '').toString().toLowerCase() == cancelledStatus) {
+      // Learn only from completed purchases: not cancelled, not a failed or
+      // refunded payment, card orders paid, other orders delivered or paid.
+      // Pending orders are not a purchase yet, so they say nothing about
+      // what goes together.
+      if (!isSuccessfulOrder(data)) {
         continue;
       }
 
